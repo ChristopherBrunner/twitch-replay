@@ -1,0 +1,22 @@
+{
+  "manifest_version": 2,
+  "name": "Twitch Clip Replay",
+  "version": "1.0.0",
+  "description": "When you make a Twitch clip, instantly open the raw MP4 in a new tab. That's it.",
+  "permissions": [
+    "webRequest",
+    "webRequestBlocking",
+    "tabs",
+    "*://*.twitch.tv/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "twitch-clip-replay@local",
+      "strict_min_version": "91.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  }
+}
