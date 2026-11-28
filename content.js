@@ -33,6 +33,12 @@ const REPLAY_ICON =
 let busy = false;
 const streams = new Map(); // login -> { stream: { id, createdAt }, at }
 
+// After the extension is reloaded or updated, Firefox kills the old copy of this
+// script but its button stays in the page with a dead click handler. Remove it
+// (and the old notice) so syncButton() creates a fresh one.
+document.getElementById(BUTTON_ID)?.remove();
+document.getElementById("clip-replay-toast")?.remove();
+
 function channelLogin() {
   const m = location.pathname.match(/^\/([A-Za-z0-9_]{2,25})\/?$/);
   return m && !RESERVED.has(m[1].toLowerCase()) ? m[1].toLowerCase() : null;
@@ -67,22 +73,35 @@ window.addEventListener(
 const findClipButton = () =>
   document.querySelector('[data-a-target="player-clip-button"], button[aria-label*="Alt+X" i], button[title*="Alt+X" i]');
 
-// Our own pill, in front of Twitch's clip button. Look and spacing are re-synced
-// on every pass: Twitch finishes styling the clip button a moment after it
-// appears, and the quality badge before it comes and goes.
+// Our own pill, in front of Twitch's clip button. A full sync (find, place,
+// copy the clip pill's look, even out the gaps) only runs when the button is
+// missing or misplaced, when a neighbour changes size, and a few times shortly
+// after placing it, since Twitch finishes styling the clip button late. Chat
+// churning the page costs one cheap inPlace() check per batch of changes.
+let clipRef = null;
+let itemRef = null;
+let btnRef = null;
+
+const inPlace = () =>
+  clipRef?.isConnected && btnRef?.isConnected && btnRef.nextElementSibling === itemRef;
+
 function syncButton() {
-  const clip = findClipButton();
+  const clip = clipRef?.isConnected ? clipRef : findClipButton();
   if (!clip) return;
 
   // The clip button's control-bar item: climb its single-child wrappers.
   let item = clip;
   while (item.parentElement && item.parentElement.children.length === 1) item = item.parentElement;
 
-  const btn = document.getElementById(BUTTON_ID) || createButton();
-  if (btn.nextElementSibling !== item) item.before(btn);
+  const btn = btnRef || createButton();
+  const placed = btn.nextElementSibling !== item;
+  if (placed) item.before(btn);
+  [clipRef, itemRef, btnRef] = [clip, item, btn];
+
   if (!clip.matches(":hover")) matchClipStyle(btn, clip);
   evenOutGaps(btn, clip);
   watchNeighbours(btn.parentElement);
+  if (placed) for (const ms of [500, 1500, 4000]) setTimeout(scheduleSync, ms);
 }
 
 // Re-sync when a neighbour changes size (the quality badge showing or hiding
@@ -174,7 +193,9 @@ const scheduleSync = () => {
     syncButton();
   });
 };
-new MutationObserver(scheduleSync).observe(document.documentElement, {
+new MutationObserver(() => {
+  if (!inPlace()) scheduleSync();
+}).observe(document.documentElement, {
   childList: true,
   subtree: true,
 });

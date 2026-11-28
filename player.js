@@ -30,9 +30,20 @@ downloadBtn.addEventListener("click", async () => {
   }
 });
 
-const ready =browser.storage.local.get("volume").then(({ volume }) => {
+// Remember the volume, saved once you stop dragging the slider.
+let saveTimer;
+const ready = browser.storage.local.get("volume").then(({ volume }) => {
   video.volume = typeof volume === "number" ? volume : DEFAULT_VOLUME;
-  video.addEventListener("volumechange", () => browser.storage.local.set({ volume: video.volume }));
+  video.addEventListener("volumechange", () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => browser.storage.local.set({ volume: video.volume }), 300);
+  });
+});
+
+// Twitch's signed link expires after about an hour; say so instead of showing
+// an empty player.
+video.addEventListener("error", () => {
+  document.getElementById("when").textContent = `${time} · this replay's link has expired`;
 });
 
 let started = false;
