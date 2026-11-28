@@ -11,8 +11,10 @@
     video { flex: 1; min-height: 0; width: 100%; background: #000; outline: none; }
     footer { display: flex; gap: 16px; align-items: center; padding: 8px 14px; }
     footer strong { color: #efeff1; font-weight: 600; }
-    footer a { color: #bf94ff; text-decoration: none; margin-left: auto; }
-    footer a:hover { text-decoration: underline; }
+    footer a, footer button { color: #bf94ff; text-decoration: none; }
+    footer a:hover, footer button:hover { text-decoration: underline; }
+    footer button { background: none; border: none; padding: 0; font: inherit; cursor: pointer; }
+    #download { margin-left: auto; }
   </style>
 </head>
 <body>
@@ -20,6 +22,7 @@
   <footer>
     <strong id="title">Replay</strong>
     <span id="when"></span>
+    <button id="download" type="button">Download</button>
     <a id="raw" target="_blank" rel="noreferrer">Open raw MP4</a>
   </footer>
   <script src="player.js"></script>

@@ -16,7 +16,21 @@ document.getElementById("when").textContent = time;
 document.getElementById("raw").href = src;
 video.src = src;
 
-const ready = browser.storage.local.get("volume").then(({ volume }) => {
+// Download: "downloads" is an optional permission, requested on first use. The
+// signed URL expires after about an hour, so download soon if you want to keep it.
+const downloadBtn = document.getElementById("download");
+downloadBtn.addEventListener("click", async () => {
+  try {
+    if (!(await browser.permissions.request({ permissions: ["downloads"] }))) return;
+    const stamp = new Date(at).toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
+    await browser.downloads.download({ url: src, filename: `replay-${login || "twitch"}-${stamp}.mp4` });
+  } catch (e) {
+    console.warn("[clip-replay] download failed", e);
+    downloadBtn.textContent = "Download failed";
+  }
+});
+
+const ready =browser.storage.local.get("volume").then(({ volume }) => {
   video.volume = typeof volume === "number" ? volume : DEFAULT_VOLUME;
   video.addEventListener("volumechange", () => browser.storage.local.set({ volume: video.volume }));
 });

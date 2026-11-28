@@ -9,6 +9,7 @@
     "https://gql.twitch.tv/*",
     "https://www.twitch.tv/*"
   ],
+  "optional_permissions": ["downloads"],
   "background": {
     "scripts": ["background.js"]
   },

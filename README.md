@@ -5,10 +5,15 @@ A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stre
 ## Using it
 
 - **R** (on a channel page, when you're not typing in chat) or the **Replay** button in the player's control bar.
-- A small message at the bottom of the page shows progress. Twitch takes about 3–4 seconds to render the video, the same as in its own clip window.
+- A small notice at the top of the player (and the button's label) shows progress. Twitch takes about 3–4 seconds to render the video, the same as in its own clip window.
 - The replay opens in a background tab next to the stream. It starts playing when you switch to that tab, at the last volume you used (30% the first time).
-- Player keys: Space or K to play/pause, ←/→ to jump 5 seconds, M to mute. **Open raw MP4** opens the video file itself.
+- Player keys: Space or K to play/pause, ←/→ to jump 5 seconds, M to mute.
+- **Download** saves the MP4. The first time, Firefox asks for permission to download files. **Open raw MP4** opens the video file itself. Twitch's links expire after about an hour, so download soon if you want to keep a replay.
 - Twitch's own clip button works as usual. The extension doesn't touch it.
+
+## How it differs from rewind add-ons
+
+Rewind add-ons move the live player back in time, so you're behind live until you jump forward again. This one leaves the live player alone. Each replay waits in its own tab, so you can keep watching and look at it whenever you like, or press R a few more times and collect several. It also doesn't need the channel to keep VODs. The video is the same one Twitch renders for its clip editor, at full quality.
 
 ## How it works
 
@@ -32,7 +37,7 @@ A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stre
 
 ## Files
 
-- `manifest.json`: access to `www.twitch.tv` and `gql.twitch.tv`, `webRequest` (to read the headers of Twitch's own GQL requests, read-only), and `storage` (volume and query hashes).
+- `manifest.json`: access to `www.twitch.tv` and `gql.twitch.tv`, `webRequest` (to read the headers of Twitch's own GQL requests, read-only), `storage` (volume and query hashes), and optionally `downloads` (only requested when you first click Download).
 - `content.js`: the Replay button, the R shortcut, and the replay requests.
 - `background.js`: captures the page's GQL headers and query hashes, and opens the player tab.
 - `player.html` / `player.js`: the replay player.

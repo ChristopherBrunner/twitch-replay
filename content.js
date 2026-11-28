@@ -119,7 +119,9 @@ function createButton() {
     transition: "filter 0.1s",
   });
   const icon = new DOMParser().parseFromString(REPLAY_ICON, "image/svg+xml").documentElement;
-  btn.append(document.importNode(icon, true), document.createTextNode("Replay"));
+  const label = document.createElement("span");
+  label.textContent = busy ? "Preparing…" : "Replay";
+  btn.append(document.importNode(icon, true), label);
   btn.addEventListener("mouseenter", () => (btn.style.filter = "brightness(1.35)"));
   btn.addEventListener("mouseleave", () => (btn.style.filter = ""));
   btn.addEventListener("click", (e) => {
@@ -186,6 +188,7 @@ async function replay() {
   if (busy) return toast("Replay is already on its way…");
   busy = true;
   toast("Preparing replay…", 0);
+  setButtonLabel("Preparing…");
   try {
     const ctx = await browser.runtime.sendMessage({ type: "context" });
     const hashes = { ...DEFAULT_HASHES, ...ctx.hashes };
@@ -223,6 +226,7 @@ async function replay() {
     toast(`Replay failed: ${e.message}`, 6000);
   } finally {
     busy = false;
+    setButtonLabel("Replay");
   }
 }
 
@@ -266,29 +270,46 @@ async function gql(op, headers) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// A small notice at the top of the video player, like Twitch's own overlays,
+// so it shows in fullscreen too. Falls back to the top of the page.
 function toast(msg, ms = 3000) {
   let el = document.getElementById("clip-replay-toast");
   if (!el) {
     el = document.createElement("div");
     el.id = "clip-replay-toast";
+    el.setAttribute("role", "status");
     Object.assign(el.style, {
-      position: "fixed",
-      bottom: "80px",
+      top: "16px",
       left: "50%",
       transform: "translateX(-50%)",
       zIndex: "2147483647",
-      background: "rgba(24, 24, 27, 0.95)",
-      color: "#efeff1",
-      padding: "8px 14px",
-      borderRadius: "6px",
+      maxWidth: "80%",
+      background: "rgba(0, 0, 0, 0.75)",
+      color: "#fff",
+      padding: "6px 12px",
+      borderRadius: "4px",
       font: "600 13px/1.4 Inter, Roobert, Helvetica, Arial, sans-serif",
-      boxShadow: "0 4px 12px rgba(0, 0, 0, 0.4)",
       pointerEvents: "none",
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
     });
-    document.body.append(el);
   }
+  const player =
+    findClipButton()?.closest('[data-a-target="video-player"], .video-player') ||
+    document.querySelector('[data-a-target="video-player"], .video-player');
+  const host = player || document.body;
+  el.style.position = player ? "absolute" : "fixed";
+  if (el.parentElement !== host) host.append(el);
+
   el.textContent = msg;
   el.style.display = "block";
   clearTimeout(el._hide);
   if (ms) el._hide = setTimeout(() => (el.style.display = "none"), ms);
+}
+
+// Reflect progress on the pill too, while the controls are visible.
+function setButtonLabel(text) {
+  const label = document.querySelector(`#${BUTTON_ID} span`);
+  if (label) label.textContent = text;
 }
