@@ -213,8 +213,9 @@ async function replay() {
   try {
     const ctx = await browser.runtime.sendMessage({ type: "context" });
     const hashes = { ...DEFAULT_HASHES, ...ctx.hashes };
+    const headers = withFallbacks(ctx.headers);
     const call = (operationName, variables) =>
-      gql({ operationName, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hashes[operationName] } } }, ctx.headers);
+      gql({ operationName, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hashes[operationName] } } }, headers);
 
     // Start rendering. A cached stream id goes stale if the stream restarted,
     // so on failure try once more with a fresh lookup.
@@ -255,13 +256,29 @@ async function replay() {
 async function streamInfo(login, call, fresh) {
   const cached = streams.get(login);
   if (!fresh && cached && Date.now() - cached.at < STREAM_TTL_MS) return cached.stream;
-  const stream = (await call("UseLive", { channelLogin: login }))?.data?.user?.stream;
-  if (!stream) {
-    streams.delete(login);
-    throw new Error(`${login} isn't live`);
+  streams.delete(login);
+  const reply = await call("UseLive", { channelLogin: login });
+  if (reply?.errors?.length || !reply?.data) {
+    throw new Error(reply?.errors?.[0]?.message || reply?.error || "Twitch didn't answer the stream lookup");
   }
+  const stream = reply.data.user?.stream;
+  if (!stream) throw new Error(`${login} isn't live`);
   streams.set(login, { stream, at: Date.now() });
   return stream;
+}
+
+// background.js only knows headers it has seen the page send, so right after the
+// extension is reloaded or updated it may have none yet. Fill in what we can
+// from the page itself: Twitch's public web client id, and the login token and
+// device id from Twitch's cookies.
+const TWITCH_WEB_CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko";
+function withFallbacks(captured) {
+  const h = { ...captured };
+  const cookie = (name) => document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))?.[1];
+  h["client-id"] ||= TWITCH_WEB_CLIENT_ID;
+  if (!h.authorization && cookie("auth-token")) h.authorization = `OAuth ${cookie("auth-token")}`;
+  if (!h["x-device-id"] && cookie("unique_id")) h["x-device-id"] = cookie("unique_id");
+  return h;
 }
 
 function bestUrl(media) {
