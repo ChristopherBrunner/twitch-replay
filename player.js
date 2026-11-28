@@ -1,0 +1,45 @@
+// Replay player: plays the raw MP4 once the tab is first shown, at the last
+// volume you used (30% the first time).
+
+const DEFAULT_VOLUME = 0.3;
+
+const params = new URLSearchParams(location.search);
+const src = params.get("src");
+const login = params.get("login");
+const at = Number(params.get("at")) || Date.now();
+
+const video = document.querySelector("video");
+const time = new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+document.title = login ? `Replay · ${login} · ${time}` : `Replay · ${time}`;
+document.getElementById("title").textContent = login || "Replay";
+document.getElementById("when").textContent = time;
+document.getElementById("raw").href = src;
+video.src = src;
+
+const ready = browser.storage.local.get("volume").then(({ volume }) => {
+  video.volume = typeof volume === "number" ? volume : DEFAULT_VOLUME;
+  video.addEventListener("volumechange", () => browser.storage.local.set({ volume: video.volume }));
+});
+
+let started = false;
+async function startWhenVisible() {
+  if (started || document.visibilityState !== "visible") return;
+  started = true;
+  await ready;
+  video.focus();
+  video.play().catch(() => {}); // if Firefox blocks autoplay, the play button still works
+}
+document.addEventListener("visibilitychange", startWhenVisible);
+startWhenVisible();
+
+// Space/K play-pause, ←/→ seek 5s, M mute — when the video itself isn't focused.
+document.addEventListener("keydown", (e) => {
+  if (e.target === video || e.ctrlKey || e.altKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  if (k === " " || k === "k") video.paused ? video.play() : video.pause();
+  else if (k === "arrowleft") video.currentTime -= 5;
+  else if (k === "arrowright") video.currentTime += 5;
+  else if (k === "m") video.muted = !video.muted;
+  else return;
+  e.preventDefault();
+});

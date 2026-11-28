@@ -1,17 +1,25 @@
 {
   "manifest_version": 2,
   "name": "Twitch Clip Replay",
-  "version": "1.0.0",
-  "description": "When you make a Twitch clip, instantly open the raw MP4 in a new tab. That's it.",
+  "version": "1.1.0",
+  "description": "Replay the last ~90 seconds of a Twitch stream in a background tab, with one button or the R key.",
   "permissions": [
     "webRequest",
     "webRequestBlocking",
     "tabs",
+    "storage",
     "*://*.twitch.tv/*"
   ],
   "background": {
     "scripts": ["background.js"]
   },
+  "content_scripts": [
+    {
+      "matches": ["*://www.twitch.tv/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "twitch-clip-replay@local",

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replay</title>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: #0e0e10; color: #adadb8; }
+    body { display: flex; flex-direction: column; font: 13px/1.4 system-ui, sans-serif; }
+    video { flex: 1; min-height: 0; width: 100%; background: #000; outline: none; }
+    footer { display: flex; gap: 16px; align-items: center; padding: 8px 14px; }
+    footer strong { color: #efeff1; font-weight: 600; }
+    footer a { color: #bf94ff; text-decoration: none; margin-left: auto; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <video controls preload="auto"></video>
+  <footer>
+    <strong id="title">Replay</strong>
+    <span id="when"></span>
+    <a id="raw" target="_blank" rel="noreferrer">Open raw MP4</a>
+  </footer>
+  <script src="player.js"></script>
+</body>
+</html>
