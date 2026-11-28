@@ -4,9 +4,9 @@ A tiny Firefox extension: when you make a clip on Twitch, the raw MP4 opens in a
 
 ## How it works
 
-- It watches for Twitch's `createClip` request and reads the new clip's ID from the response. The response reaches Twitch unchanged.
-- As a fallback, it also reacts when a tab opens the clip editor (`…/clip/<slug>/edit`).
-- It asks Twitch's public GQL API for the clip's signed MP4 URL. If Twitch is still processing the clip, it retries for up to about 60 seconds. Then it opens the highest-quality MP4 in a tab next to the stream.
+- When you open Twitch's "Create clip" window (the overlay or the popped-out editor), Twitch sends a `CreateRawMedia` request. That request starts rendering a temporary video of the last part of the stream. You don't have to save a clip.
+- The editor then keeps asking Twitch (`GetRawMedia`) until that video is ready. The extension reads those responses for up to 2 minutes, and they reach Twitch unchanged. As soon as one contains the signed MP4 URL, it opens that MP4 in a tab next to the stream.
+- It pauses the editor's own preview once, so the two don't play over each other. The live stream keeps playing, and you can still press play in the editor.
 
 ## Install
 
@@ -22,5 +22,5 @@ A tiny Firefox extension: when you make a clip on Twitch, the raw MP4 opens in a
 
 ## Files
 
-- `manifest.json`: permissions for `*.twitch.tv` (to see the clip request and call GQL) and `tabs` (to open the video).
-- `background.js`: all of the logic, about 100 lines.
+- `manifest.json`: permissions for `*.twitch.tv` (to read the clip editor's GQL responses and pause its preview) and `tabs` (to open the video).
+- `background.js`: all of the logic, under 100 lines.

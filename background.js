@@ -1,26 +1,30 @@
-// Twitch Clip Replay — open the MP4 of a clip the moment you make it.
+// Twitch Clip Replay — open the raw MP4 the moment you start making a clip.
 //
-// Two ways we notice a new clip (whichever fires first wins, deduped by slug):
-//  1. Twitch's own `createClip` GQL mutation — we read its response (passed
-//     through untouched) and pull out the new clip's slug.
-//  2. A tab landing on the clip editor (clips.twitch.tv/<slug>/edit or
-//     twitch.tv/<channel>/clip/<slug>/edit) — fallback if (1) ever changes.
+// Twitch's "Create clip" window (overlay or popped out to clips.twitch.tv/create)
+// sends a `CreateRawMedia` GQL mutation, which renders a temporary video of the
+// last part of the stream. The editor then polls `GetRawMedia` until the video
+// is ready and the response carries its signed MP4 URL. No clip exists yet at
+// this point; that only happens when you press "Save clip".
 //
-// Then we ask GQL for the clip's signed video URL, polling while Twitch is
-// still processing it, and open the best-quality MP4 next to the Twitch tab.
+// Once a tab sends CreateRawMedia we read its GQL responses (passed through
+// unchanged) for up to ARM_MS, open the first MP4 URL next to that tab, and
+// pause the editor's own preview so the two don't play over each other.
 
-const CLIENT_ID = "kimne78kx3ncx6brgo4mv6wki5h1ko"; // Twitch's public web client id
-const CLIP_HASH = "36b89d2507fce29e5ca551df756d27c1cfe079e2609642b4390aa4c35796eb11"; // VideoAccessToken_Clip
-const POLL_MS = 1500;
-const POLL_TRIES = 40; // ~60s for Twitch to finish processing
+const ARM_MS = 120_000;
+const VIDEO_URL = /https?:\/\/[^"'\s\\]+?\.mp4(?:\?[^"'\s\\]*)?/i;
 
-const handled = new Set();
-
-// --- 1. Catch the createClip mutation ---------------------------------------
+const armed = new Map(); // tabId -> expiry timestamp
+const opened = new Set(); // video URLs (without query) already opened
 
 browser.webRequest.onBeforeRequest.addListener(
   (req) => {
-    if (req.method !== "POST" || !isCreateClip(req.requestBody)) return;
+    if (req.method !== "POST" || req.tabId < 0) return;
+
+    if (/"operationName"\s*:\s*"CreateRawMedia"/.test(bodyText(req.requestBody))) {
+      armed.set(req.tabId, Date.now() + ARM_MS);
+    } else if (!isArmed(req.tabId)) {
+      return;
+    }
 
     const filter = browser.webRequest.filterResponseData(req.requestId);
     const decoder = new TextDecoder();
@@ -31,8 +35,8 @@ browser.webRequest.onBeforeRequest.addListener(
     };
     filter.onstop = () => {
       filter.close();
-      const m = body.match(/"slug"\s*:\s*"([A-Za-z0-9_-]+)"/);
-      if (m) openClip(m[1], req.tabId);
+      const m = body.replace(/\\u0026/g, "&").replace(/\\\//g, "/").match(VIDEO_URL);
+      if (m) openVideo(m[0], req.tabId);
     };
     filter.onerror = () => {};
   },
@@ -40,90 +44,50 @@ browser.webRequest.onBeforeRequest.addListener(
   ["blocking", "requestBody"]
 );
 
-function isCreateClip(requestBody) {
+function bodyText(requestBody) {
   const raw = requestBody?.raw;
-  if (!raw) return false;
+  if (!raw) return "";
   const decoder = new TextDecoder();
-  const text = raw.map((p) => (p.bytes ? decoder.decode(p.bytes) : "")).join("");
-  return /createclip/i.test(text);
+  return raw.map((p) => (p.bytes ? decoder.decode(p.bytes) : "")).join("");
 }
 
-// --- 2. Fallback: the clip editor opened in a tab ---------------------------
-
-const EDIT_URL = /^https:\/\/(?:clips\.twitch\.tv\/([A-Za-z0-9_-]+)\/edit|(?:www\.)?twitch\.tv\/[^/]+\/clip\/([A-Za-z0-9_-]+)\/edit)/;
-
-browser.tabs.onUpdated.addListener((tabId, info) => {
-  const m = info.url && info.url.match(EDIT_URL);
-  if (m) openClip(m[1] || m[2], tabId);
-});
-
-// --- Resolve + open ---------------------------------------------------------
-
-async function openClip(slug, sourceTabId) {
-  if (!slug || handled.has(slug)) return;
-  handled.add(slug);
-
-  for (let i = 0; i < POLL_TRIES; i++) {
-    try {
-      const url = await mp4Url(slug);
-      if (url) {
-        const opts = { url, active: true };
-        if (sourceTabId >= 0) {
-          try {
-            const tab = await browser.tabs.get(sourceTabId);
-            opts.windowId = tab.windowId;
-            opts.index = tab.index + 1;
-          } catch {}
-        }
-        await browser.tabs.create(opts);
-        return;
-      }
-    } catch (e) {
-      console.warn("[clip-replay]", slug, e);
-    }
-    await new Promise((r) => setTimeout(r, POLL_MS));
+function isArmed(tabId) {
+  const until = armed.get(tabId);
+  if (!until) return false;
+  if (Date.now() > until) {
+    armed.delete(tabId);
+    return false;
   }
-  handled.delete(slug); // gave up; allow a later retry (e.g. via the editor tab)
+  return true;
 }
 
-async function mp4Url(slug) {
-  const clip = (await persistedQuery(slug)) || (await rawQuery(slug));
-  if (!clip) return null;
+async function openVideo(url, sourceTabId) {
+  const key = url.split("?")[0];
+  if (opened.has(key)) return;
+  opened.add(key);
+  armed.delete(sourceTabId);
 
-  const token = clip.playbackAccessToken;
-  const qualities = [
-    ...(clip.videoQualities || []),
-    ...(clip.assets || []).flatMap((a) => a.videoQualities || []),
-  ].filter((q) => q?.sourceURL);
-  if (!token || !qualities.length) return null; // still processing
+  pauseEditorPreview(sourceTabId);
 
-  qualities.sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0) || (b.frameRate || 0) - (a.frameRate || 0));
-  return `${qualities[0].sourceURL}?sig=${encodeURIComponent(token.signature)}&token=${encodeURIComponent(token.value)}`;
+  const opts = { url, active: true };
+  try {
+    const tab = await browser.tabs.get(sourceTabId);
+    opts.windowId = tab.windowId;
+    opts.index = tab.index + 1;
+  } catch {}
+  await browser.tabs.create(opts);
 }
 
-async function gql(body) {
-  const res = await fetch("https://gql.twitch.tv/gql", {
-    method: "POST",
-    headers: { "Client-ID": CLIENT_ID, "Content-Type": "text/plain;charset=UTF-8" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) return null;
-  const json = await res.json();
-  return json?.data?.clip || null;
+// Pause the editor's preview <video> in the Twitch tab, once: now if it's already
+// playing, or as soon as it starts within the next few seconds. The live stream
+// plays from a blob: URL (MSE), so it's left alone. Pressing play later works.
+function pauseEditorPreview(tabId) {
+  const code = `(() => {
+    const isPreview = (v) => { const s = v.currentSrc || v.src || ""; return s && !s.startsWith("blob:"); };
+    for (const v of document.querySelectorAll("video")) if (isPreview(v)) v.pause();
+    const onPlay = (e) => { if (e.target instanceof HTMLVideoElement && isPreview(e.target)) e.target.pause(); };
+    document.addEventListener("play", onPlay, true);
+    setTimeout(() => document.removeEventListener("play", onPlay, true), 8000);
+  })();`;
+  browser.tabs.executeScript(tabId, { code, allFrames: true }).catch(() => {});
 }
-
-const persistedQuery = (slug) =>
-  gql({
-    operationName: "VideoAccessToken_Clip",
-    variables: { slug },
-    extensions: { persistedQuery: { version: 1, sha256Hash: CLIP_HASH } },
-  });
-
-const rawQuery = (slug) =>
-  gql({
-    query: `query($slug: ID!) { clip(slug: $slug) {
-      playbackAccessToken(params: {platform: "web", playerBackend: "mediaplayer", playerType: "site"}) { signature value }
-      videoQualities { quality frameRate sourceURL }
-    } }`,
-    variables: { slug },
-  });
