@@ -1,35 +1,29 @@
 // Twitch Clip Replay — Replay button next to the clip button, plus the "R" key.
 //
-// Sends Twitch's CreateRawMedia mutation from this page (same origin and headers
-// Twitch's own clip window would use), polls GetRawMedia until the video is
-// ready, and has background.js open it in a background tab. The stream keeps
-// playing and Twitch's clip window never opens.
+// Twitch's clip window starts by sending a `CreateRawMedia` mutation, which
+// renders a temporary video of the last ~90s of the stream, then polls
+// `GetRawMedia` until the signed MP4 URL is ready. We send the same two requests
+// from this page (same origin and headers as Twitch's own), without opening the
+// clip window, and have background.js open the video in a background tab.
 
-const POLL_MS = 1000;
-const POLL_TRIES = 60; // ~60s for Twitch to render the video
+const FIRST_POLL_MS = 2000; // Twitch needs ~3-4s to render; don't ask before 2s
+const POLL_MS = 500;
+const POLL_TRIES = 120; // ~60s
+const STREAM_TTL_MS = 5 * 60_000; // reuse a channel's stream id/start this long
 const LATENCY_S = 4; // the player runs a few seconds behind the broadcast
 const BUTTON_ID = "clip-replay-button";
+const LABEL = "Replay the last ~90 seconds (R)";
 const RESERVED = new Set([
   "directory", "videos", "settings", "subscriptions", "inventory", "wallet",
   "drops", "search", "downloads", "jobs", "p", "friends", "messages", "turbo", "prime",
 ]);
-// Twitch's own persisted queries, as its web app sends them. background.js
-// keeps whatever it last saw the page send, which wins over these if Twitch
-// changes a hash.
-const persisted = (operationName, sha256Hash, variables) => ({
-  operationName,
-  variables,
-  extensions: { persistedQuery: { version: 1, sha256Hash } },
-});
-const DEFAULT_TEMPLATES = {
-  CreateRawMedia: persisted("CreateRawMedia", "19cbfe94f0aff2e1338fd8ee472d90c8d334e17a84ebe8b06dcb236bd9394dfd", {
-    input: { vodID: null, broadcastID: "", offsetSeconds: 0 },
-  }),
-  GetRawMedia: persisted("GetRawMedia", "a702cc4a4701f0e32fd666630ca707806dc502103f5810323c3ab32d98179fac", { id: "" }),
+// Persisted query hashes Twitch's web app uses. background.js passes newer ones
+// if it sees the page send them.
+const DEFAULT_HASHES = {
+  CreateRawMedia: "19cbfe94f0aff2e1338fd8ee472d90c8d334e17a84ebe8b06dcb236bd9394dfd",
+  GetRawMedia: "a702cc4a4701f0e32fd666630ca707806dc502103f5810323c3ab32d98179fac",
+  UseLive: "639d5f11bfb8bf3053b424d9ef650d04c4ebb7d94711d644afb08fe9a0fad5d9",
 };
-const useLive = (login) =>
-  persisted("UseLive", "639d5f11bfb8bf3053b424d9ef650d04c4ebb7d94711d644afb08fe9a0fad5d9", { channelLogin: login });
-const STREAM_QUERY = "query($login: String!) { user(login: $login) { id stream { id createdAt } } }";
 // A rewind arrow around a play triangle, in the label color like Twitch's icons.
 const REPLAY_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
@@ -37,6 +31,7 @@ const REPLAY_ICON =
   '<path d="M10.2 10v6l5-3z"/></svg>';
 
 let busy = false;
+const streams = new Map(); // login -> { stream: { id, createdAt }, at }
 
 function channelLogin() {
   const m = location.pathname.match(/^\/([A-Za-z0-9_]{2,25})\/?$/);
@@ -67,10 +62,15 @@ window.addEventListener(
 
 // --- Button next to the clip button -----------------------------------------
 
-// Our own pill, placed in front of Twitch's clip button. Its look (background,
-// height, corners, font) is copied from the clip pill on every pass, since
-// Twitch only finishes styling that button a moment after it appears.
-function injectButton() {
+// The clip button's label is localized ("Clip (Alt+X)", "Clip erstellen (Alt+X)"),
+// but the shortcut in it isn't.
+const findClipButton = () =>
+  document.querySelector('[data-a-target="player-clip-button"], button[aria-label*="Alt+X" i], button[title*="Alt+X" i]');
+
+// Our own pill, in front of Twitch's clip button. Look and spacing are re-synced
+// on every pass: Twitch finishes styling the clip button a moment after it
+// appears, and the quality badge before it comes and goes.
+function syncButton() {
   const clip = findClipButton();
   if (!clip) return;
 
@@ -78,24 +78,36 @@ function injectButton() {
   let item = clip;
   while (item.parentElement && item.parentElement.children.length === 1) item = item.parentElement;
 
-  let btn = document.getElementById(BUTTON_ID);
-  if (!btn) btn = createButton();
+  const btn = document.getElementById(BUTTON_ID) || createButton();
   if (btn.nextElementSibling !== item) item.before(btn);
   if (!clip.matches(":hover")) matchClipStyle(btn, clip);
+  evenOutGaps(btn, clip);
+  watchNeighbours(btn.parentElement);
+}
+
+// Re-sync when a neighbour changes size (the quality badge showing or hiding
+// doesn't always add or remove elements, so the MutationObserver can miss it).
+let watchedRow = null;
+const resizeObserver = new ResizeObserver(() => scheduleSync());
+function watchNeighbours(row) {
+  if (!row || row === watchedRow) return;
+  resizeObserver.disconnect();
+  watchedRow = row;
+  for (const el of row.children) resizeObserver.observe(el);
 }
 
 function createButton() {
   const btn = document.createElement("button");
   btn.id = BUTTON_ID;
   btn.type = "button";
-  btn.title = "Replay the last ~90 seconds (R)";
-  btn.setAttribute("aria-label", "Replay the last ~90 seconds (R)");
+  btn.title = LABEL;
+  btn.setAttribute("aria-label", LABEL);
   Object.assign(btn.style, {
     display: "inline-flex",
     alignItems: "center",
     gap: "4px",
     flexShrink: "0",
-    margin: "0 6px 0 0",
+    margin: "0",
     padding: "0 10px 0 6px",
     border: "none",
     borderRadius: "9999px",
@@ -123,31 +135,48 @@ function matchClipStyle(btn, clip) {
   if (!/^(transparent|rgba\(0, 0, 0, 0\))$/.test(cs.backgroundColor)) btn.style.background = cs.backgroundColor;
   if (parseFloat(cs.height) >= 20) btn.style.height = cs.height;
   if (cs.borderRadius !== "0px") btn.style.borderRadius = cs.borderRadius;
-  const label = clip.querySelector('[data-a-target="tw-core-button-label-text"]') || clip;
-  const ls = getComputedStyle(label);
+  const ls = getComputedStyle(clip.querySelector('[data-a-target="tw-core-button-label-text"]') || clip);
   btn.style.color = ls.color;
   btn.style.fontFamily = ls.fontFamily;
   btn.style.fontSize = ls.fontSize;
   btn.style.fontWeight = ls.fontWeight;
 }
 
-// The clip button's label is localized ("Clip (Alt+X)", "Clip erstellen (Alt+X)"),
-// but the shortcut in it isn't.
-function findClipButton() {
-  return document.querySelector(
-    '[data-a-target="player-clip-button"], button[aria-label*="Alt+X" i], button[title*="Alt+X" i]'
-  );
+// Make the gap before our pill (to whatever is visible left of it, e.g. the
+// quality badge) equal the gap after it (to the clip pill). Twitch spaces its
+// controls with padding inside each item, so fixed margins come out uneven.
+function evenOutGaps(btn, clip) {
+  const b = btn.getBoundingClientRect();
+  const c = clip.getBoundingClientRect();
+  if (!b.width || !c.width) return;
+  let prev = btn.previousElementSibling;
+  while (prev && !prev.getBoundingClientRect().width) prev = prev.previousElementSibling;
+
+  const ml = parseFloat(btn.style.marginLeft) || 0;
+  const mr = parseFloat(btn.style.marginRight) || 0;
+  const after = c.left - b.right - mr; // gap after us without our margin
+  const before = prev ? b.left - prev.getBoundingClientRect().right - ml : after;
+  const target = Math.max(before, after, 0);
+  const newMl = Math.max(0, target - before);
+  const newMr = Math.max(0, target - after);
+  if (Math.abs(newMl - ml) > 0.5) btn.style.marginLeft = `${newMl}px`;
+  if (Math.abs(newMr - mr) > 0.5) btn.style.marginRight = `${newMr}px`;
 }
 
 let scheduled = false;
-new MutationObserver(() => {
+const scheduleSync = () => {
   if (scheduled) return;
   scheduled = true;
   requestAnimationFrame(() => {
     scheduled = false;
-    injectButton();
+    syncButton();
   });
-}).observe(document.documentElement, { childList: true, subtree: true });
+};
+new MutationObserver(scheduleSync).observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+});
+window.addEventListener("resize", scheduleSync);
 
 // --- Replay -----------------------------------------------------------------
 
@@ -158,33 +187,27 @@ async function replay() {
   busy = true;
   toast("Preparing replay…", 0);
   try {
-    const reply = await browser.runtime.sendMessage({ type: "replay-start" });
-    const headers = reply.headers;
-    const templates = { ...DEFAULT_TEMPLATES, ...reply.templates };
+    const ctx = await browser.runtime.sendMessage({ type: "context" });
+    const hashes = { ...DEFAULT_HASHES, ...ctx.hashes };
+    const call = (operationName, variables) =>
+      gql({ operationName, variables, extensions: { persistedQuery: { version: 1, sha256Hash: hashes[operationName] } } }, ctx.headers);
 
-    const user = await streamInfo(login, headers);
-    if (!user?.stream) throw new Error(`${login} isn't live`);
-    const offset = Math.max(0, Math.floor((Date.now() - Date.parse(user.stream.createdAt)) / 1000) - LATENCY_S);
-
-    const createOp = fill(templates.CreateRawMedia, {
-      broadcastid: user.stream.id,
-      broadcasterid: user.id,
-      channelid: user.id,
-      broadcasterlogin: login,
-      channellogin: login,
-      offsetseconds: offset,
-    });
-    const created = await gql(createOp, headers);
+    // Start rendering. A cached stream id goes stale if the stream restarted,
+    // so on failure try once more with a fresh lookup.
+    let created;
+    for (const fresh of [false, true]) {
+      const stream = await streamInfo(login, call, fresh);
+      const offsetSeconds = Math.max(0, Math.floor((Date.now() - Date.parse(stream.createdAt)) / 1000) - LATENCY_S);
+      created = await call("CreateRawMedia", { input: { vodID: null, broadcastID: stream.id, offsetSeconds } });
+      if (created?.data?.createRawMedia?.rawMedia?.id) break;
+    }
     const payload = created?.data?.createRawMedia;
     const id = payload?.rawMedia?.id;
-    if (!id) {
-      throw new Error(payload?.error?.code || created?.errors?.[0]?.message || "Twitch didn't start the replay");
-    }
+    if (!id) throw new Error(payload?.error?.code || created?.errors?.[0]?.message || "Twitch didn't start the replay");
 
+    await sleep(FIRST_POLL_MS);
     for (let i = 0; i < POLL_TRIES; i++) {
-      await sleep(POLL_MS);
-      const reply = await gql(fill(templates.GetRawMedia, { id, rawmediaid: id }), headers);
-      const media = reply?.data?.rawMedia;
+      const media = (await call("GetRawMedia", { id }))?.data?.rawMedia;
       if (media?.status === "FAILED") throw new Error("Twitch failed to render the replay");
       const url = bestUrl(media);
       if (url) {
@@ -192,6 +215,7 @@ async function replay() {
         toast("Replay opened in a background tab");
         return;
       }
+      await sleep(POLL_MS);
     }
     throw new Error("Twitch took too long to render the replay");
   } catch (e) {
@@ -199,40 +223,20 @@ async function replay() {
     toast(`Replay failed: ${e.message}`, 6000);
   } finally {
     busy = false;
-    browser.runtime.sendMessage({ type: "replay-end" }).catch(() => {});
   }
 }
 
-// { id, stream: { id, createdAt } } for the channel, via Twitch's UseLive query,
-// or a raw query if that ever stops working.
-async function streamInfo(login, headers) {
-  for (const op of [useLive(login), { query: STREAM_QUERY, variables: { login } }]) {
-    try {
-      const r = await gql(op, headers);
-      if (r?.data?.user) return r.data.user;
-    } catch (e) {
-      console.warn("[clip-replay] stream lookup failed", e);
-    }
+// The channel's live stream { id, createdAt }, via Twitch's UseLive query.
+async function streamInfo(login, call, fresh) {
+  const cached = streams.get(login);
+  if (!fresh && cached && Date.now() - cached.at < STREAM_TTL_MS) return cached.stream;
+  const stream = (await call("UseLive", { channelLogin: login }))?.data?.user?.stream;
+  if (!stream) {
+    streams.delete(login);
+    throw new Error(`${login} isn't live`);
   }
-  throw new Error("couldn't look up the stream (see the tab's console)");
-}
-
-// Replace values in the template's variables whose key (case-insensitive) is in
-// `values`, keeping the template's type (number vs string).
-function fill(template, values) {
-  const op = JSON.parse(JSON.stringify(template));
-  const walk = (obj) => {
-    for (const [k, v] of Object.entries(obj)) {
-      const key = k.toLowerCase();
-      if (key in values && (v === null || typeof v !== "object")) {
-        obj[k] = typeof v === "number" ? Number(values[key]) : String(values[key]);
-      } else if (v && typeof v === "object") {
-        walk(v);
-      }
-    }
-  };
-  if (op.variables) walk(op.variables);
-  return op;
+  streams.set(login, { stream, at: Date.now() });
+  return stream;
 }
 
 function bestUrl(media) {

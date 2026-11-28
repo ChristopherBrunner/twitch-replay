@@ -5,17 +5,17 @@ A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stre
 ## Using it
 
 - **R** (on a channel page, when you're not typing in chat) or the **Replay** button in the player's control bar.
-- A small message at the bottom of the page shows progress. Twitch takes a few seconds to render the video.
+- A small message at the bottom of the page shows progress. Twitch takes about 3–4 seconds to render the video, the same as in its own clip window.
 - The replay opens in a background tab next to the stream. It starts playing when you switch to that tab, at the last volume you used (30% the first time).
 - Player keys: Space or K to play/pause, ←/→ to jump 5 seconds, M to mute. **Open raw MP4** opens the video file itself.
-- If you use Twitch's own clip window, its video also opens in the replay player, and the editor's preview is paused so the two don't play over each other.
+- Twitch's own clip button works as usual. The extension doesn't touch it.
 
 ## How it works
 
 - Twitch's clip window starts with a `CreateRawMedia` request, which renders a temporary video of the last part of the stream. It then polls `GetRawMedia` until a signed MP4 URL is ready. A clip is only created when you press "Save clip".
 - Replay sends those same two requests from the Twitch page, with the headers Twitch's own requests use. `background.js` picks those headers up from the page's traffic.
-- It finds the stream's ID and uptime with Twitch's `UseLive` query.
-- The request templates are built in. If Twitch changes them, the extension uses whatever the page last sent instead. Open the clip window once to refresh them.
+- It finds the stream's ID and uptime with Twitch's `UseLive` query and reuses them for 5 minutes.
+- The persisted query hashes are built in. If Twitch changes them, the extension uses whatever hashes the page last sent instead. Opening the clip window once refreshes them.
 
 ## Install
 
@@ -32,7 +32,7 @@ A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stre
 
 ## Files
 
-- `manifest.json`: permissions for `*.twitch.tv` (Twitch's GQL API and the page), `tabs` (to open the replay), and `storage` (volume and request templates).
+- `manifest.json`: access to `www.twitch.tv` and `gql.twitch.tv`, `webRequest` (to read the headers of Twitch's own GQL requests, read-only), and `storage` (volume and query hashes).
 - `content.js`: the Replay button, the R shortcut, and the replay requests.
-- `background.js`: captures the page's GQL headers and templates, handles the clip-window flow, and opens the player tab.
+- `background.js`: captures the page's GQL headers and query hashes, and opens the player tab.
 - `player.html` / `player.js`: the replay player.
