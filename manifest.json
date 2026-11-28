@@ -1,8 +1,9 @@
 {
   "manifest_version": 2,
-  "name": "Twitch Clip Replay",
+  "name": "Instant Replay for Twitch",
   "version": "1.2.0",
   "description": "Replay the last ~90 seconds of a Twitch stream in a background tab, with one button or the R key.",
+  "homepage_url": "https://github.com/ChristopherBrunner/twitch-replay",
   "permissions": [
     "webRequest",
     "storage",
@@ -22,7 +23,7 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "twitch-clip-replay@christopherbrunner",
+      "id": "twitch-replay@christopherbrunner",
       "strict_min_version": "140.0",
       "data_collection_permissions": { "required": ["none"] }
     },

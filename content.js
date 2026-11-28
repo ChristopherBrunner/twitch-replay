@@ -1,4 +1,4 @@
-// Twitch Clip Replay — Replay button next to the clip button, plus the "R" key.
+// Instant Replay for Twitch — Replay button next to the clip button, plus the "R" key.
 //
 // Twitch's clip window starts by sending a `CreateRawMedia` mutation, which
 // renders a temporary video of the last ~90s of the stream, then polls
@@ -11,7 +11,7 @@ const POLL_MS = 500;
 const POLL_TRIES = 120; // ~60s
 const STREAM_TTL_MS = 5 * 60_000; // reuse a channel's stream id/start this long
 const LATENCY_S = 4; // the player runs a few seconds behind the broadcast
-const BUTTON_ID = "clip-replay-button";
+const BUTTON_ID = "twitch-replay-button";
 const LABEL = "Replay the last ~90 seconds (R)";
 const RESERVED = new Set([
   "directory", "videos", "settings", "subscriptions", "inventory", "wallet",
@@ -37,7 +37,7 @@ const streams = new Map(); // login -> { stream: { id, createdAt }, at }
 // script but its button stays in the page with a dead click handler. Remove it
 // (and the old notice) so syncButton() creates a fresh one.
 document.getElementById(BUTTON_ID)?.remove();
-document.getElementById("clip-replay-toast")?.remove();
+document.getElementById("twitch-replay-toast")?.remove();
 
 function channelLogin() {
   const m = location.pathname.match(/^\/([A-Za-z0-9_]{2,25})\/?$/);
@@ -82,10 +82,18 @@ let clipRef = null;
 let itemRef = null;
 let btnRef = null;
 
+// Only on live channel pages (twitch.tv/<channel>); VODs and clips have a clip
+// button too, but Replay can't work there.
 const inPlace = () =>
-  clipRef?.isConnected && btnRef?.isConnected && btnRef.nextElementSibling === itemRef;
+  channelLogin()
+    ? clipRef?.isConnected && btnRef?.isConnected && btnRef.nextElementSibling === itemRef
+    : !btnRef?.isConnected;
 
 function syncButton() {
+  if (!channelLogin()) {
+    btnRef?.remove();
+    return;
+  }
   const clip = clipRef?.isConnected ? clipRef : findClipButton();
   if (!clip) return;
 
@@ -244,7 +252,7 @@ async function replay() {
     }
     throw new Error("Twitch took too long to render the replay");
   } catch (e) {
-    console.warn("[clip-replay]", e);
+    console.warn("[twitch-replay]", e);
     toast(`Replay failed: ${e.message}`, 6000);
   } finally {
     busy = false;
@@ -311,10 +319,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A small notice at the top of the video player, like Twitch's own overlays,
 // so it shows in fullscreen too. Falls back to the top of the page.
 function toast(msg, ms = 3000) {
-  let el = document.getElementById("clip-replay-toast");
+  let el = document.getElementById("twitch-replay-toast");
   if (!el) {
     el = document.createElement("div");
-    el.id = "clip-replay-toast";
+    el.id = "twitch-replay-toast";
     el.setAttribute("role", "status");
     Object.assign(el.style, {
       top: "16px",

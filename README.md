@@ -1,10 +1,10 @@
-# Twitch Clip Replay
+# Instant Replay for Twitch
 
 A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stream. Press **R** or click the **Replay** button next to the clip button. A background tab opens with the video, and the stream keeps playing with its sound. It doesn't open Twitch's clip window or create a clip, has no settings, and does no tracking.
 
 ## Using it
 
-- **R** (on a channel page, when you're not typing in chat) or the **Replay** button in the player's control bar.
+- **R** (on a live channel page, when you're not typing in chat) or the **Replay** button in the player's control bar.
 - A small notice at the top of the player (and the button's label) shows progress. Twitch takes about 3–4 seconds to render the video, the same as in its own clip window.
 - The replay opens in a background tab next to the stream. It starts playing when you switch to that tab, at the last volume you used (30% the first time).
 - Player keys: Space or K to play/pause, ←/→ to jump 5 seconds, M to mute.
@@ -41,3 +41,7 @@ Rewind add-ons move the live player back in time, so you're behind live until yo
 - `content.js`: the Replay button, the R shortcut, and the replay requests.
 - `background.js`: captures the page's GQL headers and query hashes, and opens the player tab.
 - `player.html` / `player.js`: the replay player.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

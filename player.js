@@ -25,7 +25,7 @@ downloadBtn.addEventListener("click", async () => {
     const stamp = new Date(at).toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
     await browser.downloads.download({ url: src, filename: `replay-${login || "twitch"}-${stamp}.mp4` });
   } catch (e) {
-    console.warn("[clip-replay] download failed", e);
+    console.warn("[twitch-replay] download failed", e);
     downloadBtn.textContent = "Download failed";
   }
 });

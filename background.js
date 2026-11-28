@@ -1,4 +1,4 @@
-// Twitch Clip Replay — background helpers for content.js.
+// Instant Replay for Twitch — background helpers for content.js.
 //
 // content.js sends Twitch's GQL requests from the page, but it can't see the
 // headers Twitch's own requests carry (login token, integrity token, device id).
