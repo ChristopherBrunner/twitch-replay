@@ -316,8 +316,8 @@ async function gql(op, headers) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Notice icons, 20px like the player's own. Spinner while working, check when
-// done, alert on failure, the Replay icon for anything else.
+// Notice icons, 20px like the player's own. Spinner while working, green check
+// when done, red alert on failure, the Replay icon for anything else.
 const TOAST_ICONS = {
   loading:
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">' +
@@ -325,7 +325,7 @@ const TOAST_ICONS = {
     '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="14 50">' +
     '<animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></circle></svg>',
   success:
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#00f593" aria-hidden="true">' +
     '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>',
   error:
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#ff4f4d" aria-hidden="true">' +
@@ -346,7 +346,7 @@ function toast(msg, kind = "info", ms = kind === "error" ? 6000 : 3000) {
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
     Object.assign(el.style, {
-      top: "16px",
+      top: "48px", // below the player's top shading
       left: "50%",
       zIndex: "2147483647",
       display: "flex",

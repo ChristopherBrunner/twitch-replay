@@ -6,9 +6,9 @@ A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stre
 
 - **R** (on a live channel page, when you're not typing in chat) or the **Replay** button in the player's control bar.
 - A small notice at the top of the player (and the button's label) shows progress. Twitch takes about 3–4 seconds to render the video, the same as in its own clip window.
-- The replay opens in a background tab next to the stream. It starts playing when you switch to that tab, at the last volume you used (30% the first time).
+- The replay opens in a background tab next to the stream and loads the whole video right away, so it's ready when you switch to it. It starts playing then, at the last volume you used (30% the first time). The video is kept in the tab's memory, not saved to disk, so it keeps working for as long as the tab is open.
 - Player keys: Space or K to play/pause, ←/→ to jump 5 seconds, M to mute.
-- **Download** saves the MP4. The first time, Firefox asks for permission to download files. **Open raw MP4** opens the video file itself. Twitch's links expire after about an hour, so download soon if you want to keep a replay.
+- **Download** saves the MP4, also after Twitch's link has expired. The first time, Firefox asks for permission to download files. **Open raw MP4** opens Twitch's link to the file, which expires after about an hour.
 - Twitch's own clip button works as usual. The extension doesn't touch it.
 
 ## How it differs from rewind add-ons
