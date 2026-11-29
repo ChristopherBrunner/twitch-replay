@@ -68,14 +68,14 @@ window.addEventListener(
 
 // --- Button next to the clip button -----------------------------------------
 
-// The clip button's label is localized ("Clip (Alt+X)", "Clip erstellen (Alt+X)"),
-// but the shortcut in it isn't.
+// The clip button's label is translated into the viewer's language ("Clip (Alt+X)"
+// in English), but the "Alt+X" shortcut in it is the same everywhere.
 const findClipButton = () =>
   document.querySelector('[data-a-target="player-clip-button"], button[aria-label*="Alt+X" i], button[title*="Alt+X" i]');
 
 // Our own pill, in front of Twitch's clip button. A full sync (find, place,
 // copy the clip pill's look, even out the gaps) only runs when the button is
-// missing or misplaced, when a neighbour changes size, and a few times shortly
+// missing or misplaced, when a neighbor changes size, and a few times shortly
 // after placing it, since Twitch finishes styling the clip button late. Chat
 // churning the page costs one cheap inPlace() check per batch of changes.
 let clipRef = null;
@@ -108,15 +108,15 @@ function syncButton() {
 
   if (!clip.matches(":hover")) matchClipStyle(btn, clip);
   evenOutGaps(btn, clip);
-  watchNeighbours(btn.parentElement);
+  watchNeighbors(btn.parentElement);
   if (placed) for (const ms of [500, 1500, 4000]) setTimeout(scheduleSync, ms);
 }
 
-// Re-sync when a neighbour changes size (the quality badge showing or hiding
+// Re-sync when a neighbor changes size (the quality badge showing or hiding
 // doesn't always add or remove elements, so the MutationObserver can miss it).
 let watchedRow = null;
 const resizeObserver = new ResizeObserver(() => scheduleSync());
-function watchNeighbours(row) {
+function watchNeighbors(row) {
   if (!row || row === watchedRow) return;
   resizeObserver.disconnect();
   watchedRow = row;
@@ -214,9 +214,9 @@ window.addEventListener("resize", scheduleSync);
 async function replay() {
   const login = channelLogin();
   if (!login) return;
-  if (busy) return toast("Replay is already on its way…");
+  if (busy) return toast("Replay is already on its way…", "info");
   busy = true;
-  toast("Preparing replay…", 0);
+  toast("Preparing replay…", "loading");
   setButtonLabel("Preparing…");
   try {
     const ctx = await browser.runtime.sendMessage({ type: "context" });
@@ -245,7 +245,7 @@ async function replay() {
       const url = bestUrl(media);
       if (url) {
         await browser.runtime.sendMessage({ type: "open", url, login });
-        toast("Replay opened in a background tab");
+        toast("Replay opened in a background tab", "success");
         return;
       }
       await sleep(POLL_MS);
@@ -253,7 +253,7 @@ async function replay() {
     throw new Error("Twitch took too long to render the replay");
   } catch (e) {
     console.warn("[twitch-replay]", e);
-    toast(`Replay failed: ${e.message}`, 6000);
+    toast(`Replay failed: ${e.message}`, "error");
   } finally {
     busy = false;
     setButtonLabel("Replay");
@@ -316,30 +316,58 @@ async function gql(op, headers) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// A small notice at the top of the video player, like Twitch's own overlays,
-// so it shows in fullscreen too. Falls back to the top of the page.
-function toast(msg, ms = 3000) {
+// Notice icons, 20px like the player's own. Spinner while working, check when
+// done, alert on failure, the Replay icon for anything else.
+const TOAST_ICONS = {
+  loading:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="2.5"/>' +
+    '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="14 50">' +
+    '<animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.8s" repeatCount="indefinite"/></circle></svg>',
+  success:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+    '<path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>',
+  error:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#ff4f4d" aria-hidden="true">' +
+    '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>',
+  info: REPLAY_ICON,
+};
+
+// A notice at the top center of the video player, styled like Twitch's own
+// player overlays (dark surface, rounded, soft shadow, icon + label). Living
+// inside the player keeps it visible in fullscreen and clear of the buttons
+// below the player; it falls back to the top of the page.
+// kind: "loading" stays until replaced; the others hide after `ms`.
+function toast(msg, kind = "info", ms = kind === "error" ? 6000 : 3000) {
   let el = document.getElementById("twitch-replay-toast");
   if (!el) {
     el = document.createElement("div");
     el.id = "twitch-replay-toast";
     el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
     Object.assign(el.style, {
       top: "16px",
       left: "50%",
-      transform: "translateX(-50%)",
       zIndex: "2147483647",
-      maxWidth: "80%",
-      background: "rgba(0, 0, 0, 0.75)",
-      color: "#fff",
-      padding: "6px 12px",
-      borderRadius: "4px",
-      font: "600 13px/1.4 Inter, Roobert, Helvetica, Arial, sans-serif",
+      display: "flex",
+      alignItems: "center",
+      gap: "8px",
+      maxWidth: "min(80%, 480px)",
+      padding: "8px 14px 8px 10px",
+      borderRadius: "6px",
+      background: "rgba(24, 24, 27, 0.92)",
+      color: "#efeff1",
+      boxShadow: "0 4px 8px rgba(0, 0, 0, 0.4), 0 0 4px rgba(0, 0, 0, 0.4)",
+      font: "600 13px/1.5 var(--font-base, Inter, Roobert, 'Helvetica Neue', Helvetica, Arial, sans-serif)",
       pointerEvents: "none",
-      whiteSpace: "nowrap",
-      overflow: "hidden",
-      textOverflow: "ellipsis",
+      opacity: "0",
+      visibility: "hidden",
+      transform: "translate(-50%, -6px)",
+      transition: "opacity 0.15s ease, transform 0.15s ease, visibility 0s linear 0.15s",
     });
+    const label = document.createElement("span");
+    Object.assign(label.style, { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" });
+    el.append(document.createElement("span"), label);
   }
   const player =
     findClipButton()?.closest('[data-a-target="video-player"], .video-player') ||
@@ -348,10 +376,29 @@ function toast(msg, ms = 3000) {
   el.style.position = player ? "absolute" : "fixed";
   if (el.parentElement !== host) host.append(el);
 
-  el.textContent = msg;
-  el.style.display = "block";
+  const svg = new DOMParser().parseFromString(TOAST_ICONS[kind] || REPLAY_ICON, "image/svg+xml").documentElement;
+  const icon = document.importNode(svg, true);
+  icon.style.flexShrink = "0";
+  el.firstChild.replaceWith(icon);
+  el.lastChild.textContent = msg;
+
+  Object.assign(el.style, {
+    opacity: "1",
+    visibility: "visible",
+    transform: "translate(-50%, 0)",
+    transition: "opacity 0.15s ease, transform 0.15s ease, visibility 0s",
+  });
   clearTimeout(el._hide);
-  if (ms) el._hide = setTimeout(() => (el.style.display = "none"), ms);
+  if (kind !== "loading") el._hide = setTimeout(() => hideToast(el), ms);
+}
+
+function hideToast(el) {
+  Object.assign(el.style, {
+    opacity: "0",
+    visibility: "hidden",
+    transform: "translate(-50%, -6px)",
+    transition: "opacity 0.15s ease, transform 0.15s ease, visibility 0s linear 0.15s",
+  });
 }
 
 // Reflect progress on the pill too, while the controls are visible.

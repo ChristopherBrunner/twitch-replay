@@ -4,6 +4,7 @@
 // headers Twitch's own requests carry (login token, integrity token, device id).
 // We watch the page's GQL traffic for those headers, and for newer persisted
 // query hashes in case Twitch changes them, and open finished replays.
+// Both listeners are read-only: they never block or modify a request.
 
 const KEEP_HEADERS = /^(authorization|client-id|client-integrity|client-session-id|client-version|x-device-id|accept-language)$/i;
 const HASH_OPS = ["CreateRawMedia", "GetRawMedia", "UseLive"];
@@ -15,6 +16,7 @@ browser.storage.local.get("hashes").then((s) => {
   hashes = { ...(s.hashes || {}), ...hashes };
 });
 
+// Remember the newest value of each header Twitch's page sends to GQL.
 browser.webRequest.onBeforeSendHeaders.addListener(
   (req) => {
     for (const { name, value } of req.requestHeaders) {
@@ -25,13 +27,15 @@ browser.webRequest.onBeforeSendHeaders.addListener(
   ["requestHeaders"]
 );
 
+// Remember the persisted query hashes the page uses for the three operations
+// we send, so a hash change on Twitch's side is picked up automatically.
 browser.webRequest.onBeforeRequest.addListener(
   (req) => {
     if (req.method !== "POST" || !req.requestBody?.raw) return;
     let ops;
     try {
       const text = new TextDecoder().decode(req.requestBody.raw[0].bytes);
-      if (!/CreateRawMedia|GetRawMedia|UseLive/.test(text)) return;
+      if (!/CreateRawMedia|GetRawMedia|UseLive/.test(text)) return; // skip parsing the rest
       ops = [].concat(JSON.parse(text));
     } catch {
       return;
@@ -50,6 +54,8 @@ browser.webRequest.onBeforeRequest.addListener(
   ["requestBody"]
 );
 
+// "context": headers and hashes for content.js. "open": show a finished replay
+// in player.html, in a background tab right after the Twitch tab.
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === "context") return Promise.resolve({ headers: gqlHeaders, hashes });
   if (msg.type === "open" && sender.tab) {
