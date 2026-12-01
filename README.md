@@ -1,5 +1,7 @@
 # Instant Replay for Twitch
 
+![Instant Replay for Twitch demo](docs/demo.gif)
+
 A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stream. Press **R** or click the **Replay** button next to the clip button. A background tab opens with the video, and the stream keeps playing with its sound. It doesn't open Twitch's clip window or create a clip, has no settings, and does no tracking.
 
 ## Using it
