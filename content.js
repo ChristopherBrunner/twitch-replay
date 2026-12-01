@@ -70,12 +70,19 @@ window.addEventListener(
 
 // The clip button's label is translated into the viewer's language ("Clip (Alt+X)"
 // in English), but the "Alt+X" shortcut in it is the same everywhere.
+const CLIP_BUTTON =
+  '[data-a-target="player-clip-button"], button[aria-label*="Alt+X" i], button[title*="Alt+X" i]';
+
+// Twitch keeps two copies of the player controls and only shows one of them, so
+// use the clip button that's rendered. checkVisibility() ignores opacity, so
+// this also works while the controls are faded out.
 const findClipButton = () =>
-  document.querySelector('[data-a-target="player-clip-button"], button[aria-label*="Alt+X" i], button[title*="Alt+X" i]');
+  [...document.querySelectorAll(CLIP_BUTTON)].find((b) => b.checkVisibility());
 
 // Our own pill, in front of Twitch's clip button. A full sync (find, place,
 // copy the clip pill's look, even out the gaps) only runs when the button is
-// missing or misplaced, when a neighbor changes size, and a few times shortly
+// missing or misplaced, when it or a neighbor changes size (which includes
+// Twitch switching to its other copy of the controls), and a few times shortly
 // after placing it, since Twitch finishes styling the clip button late. Chat
 // churning the page costs one cheap inPlace() check per batch of changes.
 let clipRef = null;
@@ -94,8 +101,11 @@ function syncButton() {
     btnRef?.remove();
     return;
   }
-  const clip = clipRef?.isConnected ? clipRef : findClipButton();
-  if (!clip) return;
+  const clip = findClipButton();
+  if (!clip) {
+    clipRef = null; // not in place, so keep looking until one is shown
+    return;
+  }
 
   // The clip button's control-bar item: climb its single-child wrappers.
   let item = clip;

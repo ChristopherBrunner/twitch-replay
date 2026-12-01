@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Instant Replay for Twitch",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Replay the last ~90 seconds of a Twitch stream in a background tab, with one button or the R key.",
   "homepage_url": "https://github.com/ChristopherBrunner/twitch-replay",
   "icons": {
