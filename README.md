@@ -30,7 +30,7 @@ Rewind add-ons move the live player back in time, so you're behind live until yo
 3. Reload any open Twitch tabs.
 
 **To keep it installed:** use one of these options.
-- **Firefox Developer Edition or Nightly:** set `xpinstall.signatures.required` to `false` in `about:config`. Then zip the extension files (`manifest.json`, `background.js`, `content.js`, `player.html` and `player.js`, at the zip root), rename the zip to `.xpi`, and drag it into Firefox.
+- **Firefox Developer Edition or Nightly:** set `xpinstall.signatures.required` to `false` in `about:config`. Then zip the extension files (`manifest.json`, `background.js`, `content.js`, `player.html`, `player.js` and the `icons` folder, at the zip root), rename the zip to `.xpi`, and drag it into Firefox.
 - **Regular Firefox:** sign it as an unlisted add-on, which is free and private:
   `npx web-ext sign --channel=unlisted --api-key=… --api-secret=…`
   (get the keys at https://addons.mozilla.org/developers/addon/api/key/), then install the `.xpi` it produces.
@@ -41,6 +41,7 @@ Rewind add-ons move the live player back in time, so you're behind live until yo
 - `content.js`: the Replay button, the R shortcut, and the replay requests.
 - `background.js`: captures the page's GQL headers and query hashes, and opens the player tab.
 - `player.html` / `player.js`: the replay player.
+- `icons/`: the add-on icon. `icon.svg` is the source, and the PNGs are rendered from it.
 
 ## License
 
