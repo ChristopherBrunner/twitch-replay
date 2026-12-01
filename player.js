@@ -88,7 +88,11 @@ downloadBtn.addEventListener("click", async () => {
   try {
     if (!(await browser.permissions.request({ permissions: ["downloads"] }))) return;
     const stamp = new Date(at).toISOString().slice(0, 16).replace("T", "_").replace(":", "-");
-    await browser.downloads.download({ url: blobUrl || src, filename: `replay-${login || "twitch"}-${stamp}.mp4` });
+    await browser.downloads.download({
+      url: blobUrl || src,
+      filename: `replay-${login || "twitch"}-${stamp}.mp4`,
+      incognito: browser.extension.inIncognitoContext, // keep private-window downloads private
+    });
   } catch (e) {
     console.warn("[twitch-replay] download failed", e);
     downloadBtn.textContent = "Download failed";
