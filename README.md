@@ -22,6 +22,16 @@ Rewind add-ons move the live player back in time, so you're behind live until yo
 - It finds the stream's ID and uptime with Twitch's `UseLive` query and reuses them for 5 minutes.
 - The persisted query hashes are built in. If Twitch changes them, the extension uses whatever hashes the page last sent instead. Opening the clip window once refreshes them.
 
+## Privacy
+
+The developer receives no data, and there are no analytics. When you start a replay, the extension sends Twitch's own API (`gql.twitch.tv`) what it needs to make the video. Firefox lists these data types when you install it:
+
+- **Authentication information:** your Twitch login token, if you're logged in.
+- **Website content:** details from Twitch's own requests and cookies, such as the device ID, session ID, anti-bot token, web client ID and version, and language.
+- **Browsing activity:** the channel you're watching, the stream's ID, and your position in the stream.
+
+The extension reads the headers of Twitch's API requests while you browse Twitch. It keeps them in memory and only sends them to Twitch for a replay. The replay video loads directly from Twitch's video servers. Only your volume setting and Twitch's query hashes are saved, and they stay in Firefox on your device.
+
 ## Install
 
 **To try it out** (the extension is removed when Firefox restarts):
