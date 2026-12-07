@@ -4,8 +4,11 @@
 
 A tiny Firefox extension that replays the last ~90 seconds of a live Twitch stream. Press **R** or click the **Replay** button next to the clip button. A background tab opens with the video, and the stream keeps playing with its sound. It doesn't open Twitch's clip window or create a clip, has no settings, and does no tracking.
 
+**[Get it on Firefox Add-ons](https://addons.mozilla.org/firefox/addon/instant-replay-for-twitch/)** (Firefox 140 or later, desktop)
+
 ## Using it
 
+- Log in to Twitch first. The **Replay** button sits next to Twitch's Clip button, which Twitch may not show when you're logged out.
 - **R** (on a live channel page, when you're not typing in chat) or the **Replay** button in the player's control bar.
 - A small notice at the top of the player (and the button's label) shows progress. Twitch takes about 3–4 seconds to render the video, the same as in its own clip window.
 - The replay opens in a background tab next to the stream and starts buffering right away. It starts playing when you switch to that tab, at the last volume you used (30% the first time). The tab also keeps a full copy of the video in memory (not on disk), so the replay keeps working for as long as the tab is open.
@@ -36,16 +39,17 @@ The extension reads the headers of Twitch's API requests while you browse Twitch
 
 ## Install
 
-**To try it out** (the extension is removed when Firefox restarts):
-1. Paste `about:debugging#/runtime/this-firefox` into Firefox's address bar.
-2. Click **Load Temporary Add-on…** and pick `manifest.json`.
-3. Reload any open Twitch tabs.
+Install it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/instant-replay-for-twitch/). Firefox installs updates automatically.
 
-**To keep it installed:** use one of these options.
-- **Firefox Developer Edition or Nightly:** set `xpinstall.signatures.required` to `false` in `about:config`. Then zip the extension files (`manifest.json`, `background.js`, `content.js`, `player.html`, `player.js` and the `icons` folder, at the zip root), rename the zip to `.xpi`, and drag it into Firefox.
-- **Regular Firefox:** sign it as an unlisted add-on, which is free and private:
-  `npx web-ext sign --channel=unlisted --api-key=… --api-secret=…`
-  (get the keys at https://addons.mozilla.org/developers/addon/api/key/), then install the `.xpi` it produces.
+## Development
+
+- **Try a change:** disable the version from Firefox Add-ons, paste `about:debugging#/runtime/this-firefox` into the address bar, click **Load Temporary Add-on…** and pick `manifest.json`. Then reload any open Twitch tabs. Firefox removes the temporary add-on when it restarts.
+- **Check it:** `npx web-ext lint`
+- **Release it:** raise `version` in `manifest.json`, then build the zip:
+  ```
+  npx web-ext build --ignore-files README.md LICENSE icons/icon.svg docs
+  ```
+  Upload the zip from `web-ext-artifacts/` in the [Developer Hub](https://addons.mozilla.org/developers/addons) as a new version.
 
 ## Files
 
@@ -54,6 +58,7 @@ The extension reads the headers of Twitch's API requests while you browse Twitch
 - `background.js`: captures the page's GQL headers and query hashes, and opens the player tab.
 - `player.html` / `player.js`: the replay player.
 - `icons/`: the add-on icon. `icon.svg` is the source, and the PNGs are rendered from it.
+- `docs/demo.gif`: the demo at the top of this page. It isn't part of the add-on.
 
 ## License
 
