@@ -65,9 +65,10 @@ function switchWhenIdle() {
 video.addEventListener("pause", switchWhenIdle);
 
 function switchToBlob(play) {
-  const t = video.currentTime;
-  video.src = blobUrl;
-  video.currentTime = t;
+  const { currentTime, playbackRate } = video;
+  video.src = blobUrl; // resets both
+  video.currentTime = currentTime;
+  video.playbackRate = playbackRate;
   if (play) video.play().catch(() => {});
 }
 
@@ -122,9 +123,40 @@ async function startWhenVisible() {
 document.addEventListener("visibilitychange", startWhenVisible);
 startWhenVisible();
 
-// Space/K play-pause, ←/→ seek 5s, M mute, when the video itself isn't focused.
+// Every replay starts at normal speed.
+const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
+const speedBtns = SPEEDS.map((speed) => {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = `${speed}×`;
+  btn.addEventListener("click", () => (video.playbackRate = speed));
+  return btn;
+});
+document.getElementById("speed").append(...speedBtns);
+
+// Also catches speed changes from Firefox's right-click menu.
+function showSpeed() {
+  speedBtns.forEach((btn, i) => btn.setAttribute("aria-pressed", SPEEDS[i] === video.playbackRate));
+}
+video.addEventListener("ratechange", showSpeed);
+showSpeed();
+
+function stepSpeed(faster) {
+  const now = video.playbackRate;
+  const next = faster ? SPEEDS.find((s) => s > now) : SPEEDS.findLast((s) => s < now);
+  if (next) video.playbackRate = next;
+}
+
+// </> change the speed. Space/K play-pause, ←/→ seek 5s, M mute, when the video
+// itself isn't focused.
 document.addEventListener("keydown", (e) => {
-  if (e.target === video || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === "<" || e.key === ">") {
+    stepSpeed(e.key === ">");
+    e.preventDefault();
+    return;
+  }
+  if (e.target === video) return;
   const k = e.key.toLowerCase();
   if (k === " " || k === "k") video.paused ? video.play() : video.pause();
   else if (k === "arrowleft") video.currentTime -= 5;
